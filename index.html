@@ -59,6 +59,9 @@
 .qc-note{margin:16px auto 0;max-width:820px}
 @media(max-width:720px){.qc-home-entry{display:block;padding:18px}.qc-home-entry .btn{margin-top:13px;width:100%}.qc-day{padding:12px 2px;gap:9px}.qc-day-main strong{font-size:13px}.qc-status-text{font-size:11px}.qc-panel{padding:19px 15px}.qc-results-table th,.qc-results-table td{padding:12px 7px}.qc-results-table thead th{white-space:normal}}
 
+/* QC会実験の追加差分だけ。既存の画面デザイン・挙動には影響させない。 */
+.qc-pretest-note{margin:12px 0 16px;color:#667a92;font-size:13px}
+
 </style>
 
 
@@ -187,109 +190,241 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
   const fill = (v,max=100) => `<div class="progress"><div class="progress-fill" style="width:${Math.max(0,Math.min(max,Math.round(v)))}%"></div></div>`;
   const labelEvidence=q=>q.verification?.sourceVerified===true&&q.teachingChecked===true?'一次資料とAI照合済み（専門家査読なし）':q.evidence==='calculation_checked'?'計算再検算済み（資料照合未了）':'設問別の根拠照合未了';
   const button=(action,text,cls='btn btn-primary',extras='')=>`<button type="button" class="${cls}" data-action="${action}" ${extras}>${text}</button>`;
-  // QC会実験: 通常の演習・復習・模試の保存データとは完全に分離する。
-  const QC_STORE = 'fe-study-lab-qc-experiment-2026-v1';
-  const QC_VERSION = 'QC-2026-01';
+  // QC会実験だけを対象とする独立した保存領域・画面処理（通常演習には触れない）。
+  // v1 の45項目実験結果は残し、異なる実験条件と混在させない。
+  const QC_STORE = 'fe-study-lab-qc-experiment-2026-v2';
+  const QC_VERSION = 'QC-2026-90-20261121';
+  const QC_SIZE = 30;
   const QC_GROUPS = {
-    A:{name:'解説を読むだけ',short:'解説を読む',description:'選択肢を解かず、15項目の解説を読む。11/18・11/20・11/25に実施。'},
-    B:{name:'まとめて問題を解く',short:'まとめて解く',description:'11/25に15項目を連続3周する。それ以前の学習日はない。'},
-    C:{name:'間隔を空けて問題を解く',short:'間隔を空けて解く',description:'11/18・11/20・11/25に各15項目を1周ずつ解く。'}
+    A:{name:'解説を読むだけ',short:'解説のみ',description:'11/21・11/23・11/28に30項目の解説を読む（問題・選択肢は非表示）。'},
+    B:{name:'まとめて問題を解く',short:'集中3周',description:'11/28に同じ30項目を3周し、各回答後に正解と解説を確認する。'},
+    C:{name:'間隔を空けて問題を解く',short:'分散3回',description:'11/21・11/23・11/28に同じ30項目を解き、各回答後に正解と解説を確認する。'}
   };
   const QC_DATES = [
-    {date:'2026-11-18',label:'1回目の学習',kind:'learn',groups:['A','C']},
-    {date:'2026-11-20',label:'2回目の学習',kind:'learn',groups:['A','C']},
-    {date:'2026-11-25',label:'最終学習',kind:'learn',groups:['A','B','C']},
-    {date:'2026-11-26',label:'1日後テスト',kind:'test',groups:['A','B','C']},
-    {date:'2026-12-02',label:'7日後テスト',kind:'test',groups:['A','B','C']},
-    {date:'2026-12-09',label:'14日後テスト',kind:'test',groups:['A','B','C']}
+    {date:'2026-11-21',label:'1回目の学習',kind:'learn',groups:['A','C']},
+    {date:'2026-11-23',label:'2回目の学習',kind:'learn',groups:['A','C']},
+    {date:'2026-11-28',label:'最終学習',kind:'learn',groups:['A','B','C']},
+    {date:'2026-12-12',label:'14日後の記憶テスト',kind:'test',groups:['A','B','C']}
   ];
-  // 実験開始後に再抽選しない。各組は学習用・テスト用で同一学習テーマの別設問。
-  // この固定割当は既存のFE_QUESTIONSから厳選し、3グループで同じ15分野を1項目ずつ揃えた。
-  const QC_ASSIGNMENTS = {"A":[{"learn":"FEA0099","test":"FEA0100"},{"learn":"FEA0115","test":"FEA0116"},{"learn":"FEA0165","test":"FEA0166"},{"learn":"FEA0179","test":"FEA0180"},{"learn":"FEA0217","test":"FEA0218"},{"learn":"FEA0261","test":"FEA0262"},{"learn":"FEA0293","test":"FEA0294"},{"learn":"FEA0309","test":"FEA0310"},{"learn":"FEA0327","test":"FEA0328"},{"learn":"FEA0367","test":"FEA0368"},{"learn":"FEA0387","test":"FEA0388"},{"learn":"FEA0407","test":"FEA0408"},{"learn":"FEA0473","test":"FEA0474"},{"learn":"FEA0507","test":"FEA0508"},{"learn":"FEA0551","test":"FEA0552"}],"B":[{"learn":"FEA0095","test":"FEA0096"},{"learn":"FEA0117","test":"FEA0118"},{"learn":"FEA0167","test":"FEA0168"},{"learn":"FEA0193","test":"FEA0194"},{"learn":"FEA0221","test":"FEA0222"},{"learn":"FEA0267","test":"FEA0268"},{"learn":"FEA0279","test":"FEA0280"},{"learn":"FEA0301","test":"FEA0302"},{"learn":"FEA0323","test":"FEA0324"},{"learn":"FEA0373","test":"FEA0374"},{"learn":"FEA0389","test":"FEA0390"},{"learn":"FEA0415","test":"FEA0416"},{"learn":"FEA0471","test":"FEA0472"},{"learn":"FEA0515","test":"FEA0516"},{"learn":"FEA0547","test":"FEA0548"}],"C":[{"learn":"FEA0107","test":"FEA0108"},{"learn":"FEA0119","test":"FEA0120"},{"learn":"FEA0157","test":"FEA0158"},{"learn":"FEA0195","test":"FEA0196"},{"learn":"FEA0233","test":"FEA0234"},{"learn":"FEA0263","test":"FEA0264"},{"learn":"FEA0295","test":"FEA0296"},{"learn":"FEA0303","test":"FEA0304"},{"learn":"FEA0339","test":"FEA0340"},{"learn":"FEA0381","test":"FEA0382"},{"learn":"FEA0401","test":"FEA0402"},{"learn":"FEA0413","test":"FEA0414"},{"learn":"FEA0481","test":"FEA0482"},{"learn":"FEA0505","test":"FEA0506"},{"learn":"FEA0555","test":"FEA0556"}]};
+  // 同一分野・同一難度の3テーマを1組とする30枠。各組をA/B/Cへランダムに割り当てる。
+  const QC_STRATA = [{"cat":1,"level":"応用"},{"cat":2,"level":"標準"},{"cat":3,"level":"応用"},{"cat":4,"level":"標準"},{"cat":5,"level":"標準"},{"cat":6,"level":"基礎"},{"cat":7,"level":"標準"},{"cat":8,"level":"標準"},{"cat":9,"level":"応用"},{"cat":10,"level":"標準"},{"cat":11,"level":"応用"},{"cat":12,"level":"標準"},{"cat":13,"level":"標準"},{"cat":14,"level":"標準"},{"cat":15,"level":"標準"},{"cat":16,"level":"標準"},{"cat":17,"level":"基礎"},{"cat":18,"level":"標準"},{"cat":19,"level":"標準"},{"cat":20,"level":"標準"},{"cat":21,"level":"標準"},{"cat":22,"level":"標準"},{"cat":23,"level":"標準"},{"cat":1,"level":"標準"},{"cat":3,"level":"標準"},{"cat":12,"level":"標準"},{"cat":9,"level":"標準"},{"cat":11,"level":"標準"},{"cat":16,"level":"標準"},{"cat":15,"level":"標準"}];
+  // 既存の用語・事例ペア。選択肢と記憶テストの問題文が同一にならないものだけを登録。
+  const QC_CANDIDATES = [{"learn":"FEA0093","test":"FEA0094"},{"learn":"FEA0095","test":"FEA0096"},{"learn":"FEA0097","test":"FEA0098"},{"learn":"FEA0099","test":"FEA0100"},{"learn":"FEA0101","test":"FEA0102"},{"learn":"FEA0103","test":"FEA0104"},{"learn":"FEA0105","test":"FEA0106"},{"learn":"FEA0107","test":"FEA0108"},{"learn":"FEA0109","test":"FEA0110"},{"learn":"FEA0111","test":"FEA0112"},{"learn":"FEA0113","test":"FEA0114"},{"learn":"FEA0115","test":"FEA0116"},{"learn":"FEA0117","test":"FEA0118"},{"learn":"FEA0119","test":"FEA0120"},{"learn":"FEA0121","test":"FEA0122"},{"learn":"FEA0123","test":"FEA0124"},{"learn":"FEA0125","test":"FEA0126"},{"learn":"FEA0127","test":"FEA0128"},{"learn":"FEA0129","test":"FEA0130"},{"learn":"FEA0131","test":"FEA0132"},{"learn":"FEA0133","test":"FEA0134"},{"learn":"FEA0135","test":"FEA0136"},{"learn":"FEA0137","test":"FEA0138"},{"learn":"FEA0139","test":"FEA0140"},{"learn":"FEA0141","test":"FEA0142"},{"learn":"FEA0143","test":"FEA0144"},{"learn":"FEA0145","test":"FEA0146"},{"learn":"FEA0147","test":"FEA0148"},{"learn":"FEA0149","test":"FEA0150"},{"learn":"FEA0151","test":"FEA0152"},{"learn":"FEA0153","test":"FEA0154"},{"learn":"FEA0155","test":"FEA0156"},{"learn":"FEA0157","test":"FEA0158"},{"learn":"FEA0159","test":"FEA0160"},{"learn":"FEA0161","test":"FEA0162"},{"learn":"FEA0163","test":"FEA0164"},{"learn":"FEA0165","test":"FEA0166"},{"learn":"FEA0167","test":"FEA0168"},{"learn":"FEA0169","test":"FEA0170"},{"learn":"FEA0171","test":"FEA0172"},{"learn":"FEA0173","test":"FEA0174"},{"learn":"FEA0175","test":"FEA0176"},{"learn":"FEA0177","test":"FEA0178"},{"learn":"FEA0179","test":"FEA0180"},{"learn":"FEA0181","test":"FEA0182"},{"learn":"FEA0183","test":"FEA0184"},{"learn":"FEA0185","test":"FEA0186"},{"learn":"FEA0187","test":"FEA0188"},{"learn":"FEA0189","test":"FEA0190"},{"learn":"FEA0191","test":"FEA0192"},{"learn":"FEA0193","test":"FEA0194"},{"learn":"FEA0195","test":"FEA0196"},{"learn":"FEA0197","test":"FEA0198"},{"learn":"FEA0199","test":"FEA0200"},{"learn":"FEA0201","test":"FEA0202"},{"learn":"FEA0203","test":"FEA0204"},{"learn":"FEA0205","test":"FEA0206"},{"learn":"FEA0207","test":"FEA0208"},{"learn":"FEA0209","test":"FEA0210"},{"learn":"FEA0211","test":"FEA0212"},{"learn":"FEA0213","test":"FEA0214"},{"learn":"FEA0215","test":"FEA0216"},{"learn":"FEA0217","test":"FEA0218"},{"learn":"FEA0219","test":"FEA0220"},{"learn":"FEA0221","test":"FEA0222"},{"learn":"FEA0223","test":"FEA0224"},{"learn":"FEA0225","test":"FEA0226"},{"learn":"FEA0227","test":"FEA0228"},{"learn":"FEA0229","test":"FEA0230"},{"learn":"FEA0231","test":"FEA0232"},{"learn":"FEA0233","test":"FEA0234"},{"learn":"FEA0235","test":"FEA0236"},{"learn":"FEA0237","test":"FEA0238"},{"learn":"FEA0239","test":"FEA0240"},{"learn":"FEA0241","test":"FEA0242"},{"learn":"FEA0243","test":"FEA0244"},{"learn":"FEA0245","test":"FEA0246"},{"learn":"FEA0247","test":"FEA0248"},{"learn":"FEA0249","test":"FEA0250"},{"learn":"FEA0251","test":"FEA0252"},{"learn":"FEA0253","test":"FEA0254"},{"learn":"FEA0255","test":"FEA0256"},{"learn":"FEA0257","test":"FEA0258"},{"learn":"FEA0259","test":"FEA0260"},{"learn":"FEA0261","test":"FEA0262"},{"learn":"FEA0263","test":"FEA0264"},{"learn":"FEA0265","test":"FEA0266"},{"learn":"FEA0267","test":"FEA0268"},{"learn":"FEA0269","test":"FEA0270"},{"learn":"FEA0271","test":"FEA0272"},{"learn":"FEA0273","test":"FEA0274"},{"learn":"FEA0275","test":"FEA0276"},{"learn":"FEA0277","test":"FEA0278"},{"learn":"FEA0279","test":"FEA0280"},{"learn":"FEA0281","test":"FEA0282"},{"learn":"FEA0283","test":"FEA0284"},{"learn":"FEA0285","test":"FEA0286"},{"learn":"FEA0287","test":"FEA0288"},{"learn":"FEA0289","test":"FEA0290"},{"learn":"FEA0291","test":"FEA0292"},{"learn":"FEA0293","test":"FEA0294"},{"learn":"FEA0295","test":"FEA0296"},{"learn":"FEA0297","test":"FEA0298"},{"learn":"FEA0299","test":"FEA0300"},{"learn":"FEA0301","test":"FEA0302"},{"learn":"FEA0303","test":"FEA0304"},{"learn":"FEA0305","test":"FEA0306"},{"learn":"FEA0307","test":"FEA0308"},{"learn":"FEA0309","test":"FEA0310"},{"learn":"FEA0311","test":"FEA0312"},{"learn":"FEA0313","test":"FEA0314"},{"learn":"FEA0315","test":"FEA0316"},{"learn":"FEA0317","test":"FEA0318"},{"learn":"FEA0319","test":"FEA0320"},{"learn":"FEA0321","test":"FEA0322"},{"learn":"FEA0323","test":"FEA0324"},{"learn":"FEA0325","test":"FEA0326"},{"learn":"FEA0327","test":"FEA0328"},{"learn":"FEA0329","test":"FEA0330"},{"learn":"FEA0331","test":"FEA0332"},{"learn":"FEA0333","test":"FEA0334"},{"learn":"FEA0335","test":"FEA0336"},{"learn":"FEA0337","test":"FEA0338"},{"learn":"FEA0339","test":"FEA0340"},{"learn":"FEA0341","test":"FEA0342"},{"learn":"FEA0343","test":"FEA0344"},{"learn":"FEA0345","test":"FEA0346"},{"learn":"FEA0347","test":"FEA0348"},{"learn":"FEA0349","test":"FEA0350"},{"learn":"FEA0351","test":"FEA0352"},{"learn":"FEA0353","test":"FEA0354"},{"learn":"FEA0355","test":"FEA0356"},{"learn":"FEA0357","test":"FEA0358"},{"learn":"FEA0359","test":"FEA0360"},{"learn":"FEA0361","test":"FEA0362"},{"learn":"FEA0363","test":"FEA0364"},{"learn":"FEA0365","test":"FEA0366"},{"learn":"FEA0367","test":"FEA0368"},{"learn":"FEA0369","test":"FEA0370"},{"learn":"FEA0371","test":"FEA0372"},{"learn":"FEA0373","test":"FEA0374"},{"learn":"FEA0375","test":"FEA0376"},{"learn":"FEA0377","test":"FEA0378"},{"learn":"FEA0379","test":"FEA0380"},{"learn":"FEA0381","test":"FEA0382"},{"learn":"FEA0383","test":"FEA0384"},{"learn":"FEA0385","test":"FEA0386"},{"learn":"FEA0387","test":"FEA0388"},{"learn":"FEA0389","test":"FEA0390"},{"learn":"FEA0391","test":"FEA0392"},{"learn":"FEA0393","test":"FEA0394"},{"learn":"FEA0395","test":"FEA0396"},{"learn":"FEA0397","test":"FEA0398"},{"learn":"FEA0399","test":"FEA0400"},{"learn":"FEA0401","test":"FEA0402"},{"learn":"FEA0403","test":"FEA0404"},{"learn":"FEA0405","test":"FEA0406"},{"learn":"FEA0407","test":"FEA0408"},{"learn":"FEA0409","test":"FEA0410"},{"learn":"FEA0411","test":"FEA0412"},{"learn":"FEA0413","test":"FEA0414"},{"learn":"FEA0415","test":"FEA0416"},{"learn":"FEA0417","test":"FEA0418"},{"learn":"FEA0419","test":"FEA0420"},{"learn":"FEA0421","test":"FEA0422"},{"learn":"FEA0423","test":"FEA0424"},{"learn":"FEA0425","test":"FEA0426"},{"learn":"FEA0427","test":"FEA0428"},{"learn":"FEA0429","test":"FEA0430"},{"learn":"FEA0431","test":"FEA0432"},{"learn":"FEA0433","test":"FEA0434"},{"learn":"FEA0435","test":"FEA0436"},{"learn":"FEA0437","test":"FEA0438"},{"learn":"FEA0439","test":"FEA0440"},{"learn":"FEA0441","test":"FEA0442"},{"learn":"FEA0443","test":"FEA0444"},{"learn":"FEA0445","test":"FEA0446"},{"learn":"FEA0447","test":"FEA0448"},{"learn":"FEA0449","test":"FEA0450"},{"learn":"FEA0451","test":"FEA0452"},{"learn":"FEA0453","test":"FEA0454"},{"learn":"FEA0455","test":"FEA0456"},{"learn":"FEA0457","test":"FEA0458"},{"learn":"FEA0459","test":"FEA0460"},{"learn":"FEA0461","test":"FEA0462"},{"learn":"FEA0463","test":"FEA0464"},{"learn":"FEA0465","test":"FEA0466"},{"learn":"FEA0467","test":"FEA0468"},{"learn":"FEA0469","test":"FEA0470"},{"learn":"FEA0471","test":"FEA0472"},{"learn":"FEA0473","test":"FEA0474"},{"learn":"FEA0475","test":"FEA0476"},{"learn":"FEA0477","test":"FEA0478"},{"learn":"FEA0479","test":"FEA0480"},{"learn":"FEA0481","test":"FEA0482"},{"learn":"FEA0483","test":"FEA0484"},{"learn":"FEA0485","test":"FEA0486"},{"learn":"FEA0487","test":"FEA0488"},{"learn":"FEA0489","test":"FEA0490"},{"learn":"FEA0491","test":"FEA0492"},{"learn":"FEA0493","test":"FEA0494"},{"learn":"FEA0495","test":"FEA0496"},{"learn":"FEA0497","test":"FEA0498"},{"learn":"FEA0499","test":"FEA0500"},{"learn":"FEA0501","test":"FEA0502"},{"learn":"FEA0503","test":"FEA0504"},{"learn":"FEA0505","test":"FEA0506"},{"learn":"FEA0507","test":"FEA0508"},{"learn":"FEA0509","test":"FEA0510"},{"learn":"FEA0511","test":"FEA0512"},{"learn":"FEA0513","test":"FEA0514"},{"learn":"FEA0515","test":"FEA0516"},{"learn":"FEA0517","test":"FEA0518"},{"learn":"FEA0519","test":"FEA0520"},{"learn":"FEA0521","test":"FEA0522"},{"learn":"FEA0523","test":"FEA0524"},{"learn":"FEA0525","test":"FEA0526"},{"learn":"FEA0527","test":"FEA0528"},{"learn":"FEA0529","test":"FEA0530"},{"learn":"FEA0531","test":"FEA0532"},{"learn":"FEA0533","test":"FEA0534"},{"learn":"FEA0535","test":"FEA0536"},{"learn":"FEA0537","test":"FEA0538"},{"learn":"FEA0539","test":"FEA0540"},{"learn":"FEA0541","test":"FEA0542"},{"learn":"FEA0543","test":"FEA0544"},{"learn":"FEA0545","test":"FEA0546"},{"learn":"FEA0547","test":"FEA0548"},{"learn":"FEA0549","test":"FEA0550"},{"learn":"FEA0551","test":"FEA0552"},{"learn":"FEA0553","test":"FEA0554"},{"learn":"FEA0555","test":"FEA0556"},{"learn":"FEA0557","test":"FEA0558"},{"learn":"FEA0559","test":"FEA0560"},{"learn":"FEA0561","test":"FEA0562"},{"learn":"FEA0563","test":"FEA0564"}];
+  // 事前テストは30問。回答時には正解・解説を一切表示しない。
+  const QC_PRETEST_IDS = ["FEA0093","FEA0119","FEA0141","FEA0157","FEA0185","FEA0199","FEA0231","FEA0241","FEA0259","FEA0281","FEA0301","FEA0325","FEA0345","FEA0365","FEA0385","FEA0405","FEA0425","FEA0447","FEA0467","FEA0485","FEA0507","FEA0541","FEA0547","FEA0101","FEA0121","FEA0177","FEA0219","FEA0283","FEA0327","FEA0525"];
+  // 教材の解説同士で直接的な答えのヒントになると確認されたテーマを候補から外す。
+  const QC_HINT_EXCLUDED_GOALS = new Set(['アクチュエータ','テスト駆動開発（TDD）','RCA','死の谷','クラッシング','スプリントレビュー','クイックソート']);
   let qcState = null;
-  let qcGroup = 'A';
-  let qcDate = '2026-11-18';
-  let qcStepIndex = 0;
-  const qcDateLabel = date => {const [y,m,d]=date.split('-');return `${Number(m)}/${Number(d)}`};
+  let qcGroup = 'A', qcDate = '2026-11-21', qcStepIndex = 0;
+  const qcDateLabel = d => {const [,m,day]=d.split('-');return `${Number(m)}/${Number(day)}`};
   const qcWhen = iso => iso ? new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(iso)) : '―';
   const qcPeriod = date => QC_DATES.find(s=>s.date===date);
   const qcPlan = group => QC_DATES.filter(d=>d.groups.includes(group));
-  const qcKeys = () => [...new Set(Object.values(QC_ASSIGNMENTS).flat().flatMap(item=>[item.learn,item.test]))];
+  const qcSource = id => {const q=qmap.get(id);if(!q)throw Error(`実験用問題がありません: ${id}`);return q};
+  const qcSnapshot = q => ({id:q.id,v:q.v,stem:q.stem,choices:q.choices.slice(),answer:q.answer,
+    summary:q.summary,tip:q.tip,details:q.details.slice(),goal:q.goal,category:q.category,
+    domain:q.domain,level:q.level,family:q.family});
+  const qcGoalKey = goal => String(goal||'').normalize('NFKC').toLowerCase().replace(/[\s、・･（()）/／:_-]/g,'');
+  const qcShuffle = array => {const result=array.slice();for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]]}return result};
   function qcCreateState(){
-    const snapshots = {};
-    for(const id of qcKeys()){
-      const q=qmap.get(id);
-      if(!q)throw Error(`QC実験の固定問題が存在しません: ${id}`);
-      snapshots[id]={id:q.id,v:q.v,stem:q.stem,choices:q.choices.slice(),answer:q.answer,
-        summary:q.summary,tip:q.tip,details:q.details.slice(),goal:q.goal,
-        category:q.category,domain:q.domain,level:q.level,family:q.family};
-    }
-    return {schema:1,version:QC_VERSION,snapshots,sessions:{}};
+    const snapshots={};
+    QC_PRETEST_IDS.forEach(id=>snapshots[id]=qcSnapshot(qcSource(id)));
+    return {schema:2,version:QC_VERSION,pretest:{startedAt:null,completedAt:null,ids:QC_PRETEST_IDS.slice(),answers:{},excluded:0},
+      assignments:null,snapshots,sessions:{}};
+  }
+  function qcValidAssignments(state){
+    if(!state.assignments)return true;
+    const rows=Object.values(state.assignments).flat();
+    return ['A','B','C'].every(g=>Array.isArray(state.assignments[g])&&state.assignments[g].length===QC_SIZE)
+      &&rows.length===90&&new Set(rows.map(r=>r.family)).size===90
+      &&new Set(rows.map(r=>qcGoalKey(r.goal))).size===90
+      &&rows.every(r=>r&&state.snapshots[r.learn]?.id===r.learn&&state.snapshots[r.test]?.id===r.test
+        &&state.snapshots[r.learn].family===state.snapshots[r.test].family);
   }
   function qcLoad(){
     if(qcState)return qcState;
     try{
       const raw=localStorage.getItem(QC_STORE);
-      if(raw){
-        const saved=JSON.parse(raw);
-        if(saved?.schema===1&&saved.version===QC_VERSION&&saved.snapshots&&saved.sessions &&
-          qcKeys().every(id=>saved.snapshots[id]?.id===id && Array.isArray(saved.snapshots[id]?.choices))) {
-          qcState=saved;return qcState;
-        }
-        notify('QC実験の保存データ形式が異なります。既存データは上書きせず、確認用の新規表示にしています。');
+      if(raw){const saved=JSON.parse(raw);
+        if(saved?.schema===2&&saved.version===QC_VERSION&&saved.snapshots&&saved.sessions
+          &&saved.pretest?.ids?.join('|')===QC_PRETEST_IDS.join('|')
+          &&QC_PRETEST_IDS.every(id=>saved.snapshots[id]?.id===id)
+          &&qcValidAssignments(saved)) {qcState=saved;return qcState}
+        notify('QC実験の保存データ形式が異なります。元の記録を保護し、新規の確認画面を表示しています。');
       }
-    }catch(e){console.warn('QC記録の読み込み失敗',e);notify('QC実験の保存記録を読み込めませんでした。')}
+    }catch(e){console.warn('QC記録の読み込み失敗',e);notify('QC実験の保存データを読み込めませんでした。')}
     qcState=qcCreateState();
     if(localStorage.getItem(QC_STORE)===null)qcSave();
     return qcState;
   }
   function qcSave(){try{localStorage.setItem(QC_STORE,JSON.stringify(qcState));return true}
-    catch(e){console.warn('QC記録の保存失敗',e);notify('QC実験の記録を保存できませんでした。ブラウザの保存容量をご確認ください。');return false}}
+    catch(e){console.warn('QC記録の保存失敗',e);notify('QC実験の記録を保存できませんでした。ブラウザの空き容量をご確認ください。');return false}}
+
+  // 学習候補として十分な予備テーマを確保しておく。正解した事前テストのテーマは含めない。
+  // 無作為化は一度だけ実施し、問題文・正解・解説までスナップショット保存する。
+  function qcAssignAfterPretest(){
+    const state=qcLoad();
+    if(state.assignments)return true;
+    if(Object.keys(state.pretest.answers).length!==QC_PRETEST_IDS.length)return false;
+    const excludedFamilies=new Set(),excludedGoals=new Set();
+    for(const id of QC_PRETEST_IDS){const answer=state.pretest.answers[id],q=state.snapshots[id];
+      // 事前テストの事前接触も学習効果を変えるため、正誤を問わず候補から除外する。
+      excludedFamilies.add(q.family);excludedGoals.add(qcGoalKey(q.goal))
+    }
+    for(let allocationAttempt=0;allocationAttempt<8;allocationAttempt++){
+    const rows={A:[],B:[],C:[]},usedFamilies=new Set(),usedGoals=new Set();
+    const term = row => qcGoalKey(qcSource(row.learn).goal);
+    const cuePenalty=(a,b)=>{
+      const qa=qcSource(a.learn),qb=qcSource(b.learn),ta=qcSource(a.test),tb=qcSource(b.test);
+      const ka=qcGoalKey(qa.goal),kb=qcGoalKey(qb.goal);
+      let risk=(ka.includes(kb)||kb.includes(ka))?25:0;
+      const aTerm=String(qa.goal).normalize('NFKC').trim(),bTerm=String(qb.goal).normalize('NFKC').trim();
+      if(aTerm.length>=3&&[qb.summary,qb.tip,tb.stem].some(t=>String(t||'').includes(aTerm)))risk+=4;
+      if(bTerm.length>=3&&[qa.summary,qa.tip,ta.stem].some(t=>String(t||'').includes(bTerm)))risk+=4;
+      return risk;
+    };
+    for(const stratum of QC_STRATA){
+      const pool=QC_CANDIDATES.filter(row=>qcSource(row.test).cat===stratum.cat
+        &&qcSource(row.test).level===stratum.level
+        &&!usedFamilies.has(qcSource(row.learn).family)
+        &&!excludedFamilies.has(qcSource(row.learn).family)
+        &&!QC_HINT_EXCLUDED_GOALS.has(qcSource(row.learn).goal)
+        &&!excludedGoals.has(term(row))&&!usedGoals.has(term(row)));
+      if(pool.length<3){notify('事前テスト後に必要な問題数を確保できません。記録は変更していません。');return false}
+      // 同一の難度の3テーマの中から、他グループへの直接的なヒントが
+      // 最も少なくなる組合せとグループの割当を探す。
+      let best=[],bestScore=Infinity;
+      const prior=Object.entries(rows).flatMap(([group,items])=>items.map(item=>({group,item})));
+      const permutes=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+      for(let i=0;i<pool.length-2;i++)for(let j=i+1;j<pool.length-1;j++)for(let k=j+1;k<pool.length;k++){
+        const trio=[pool[i],pool[j],pool[k]];
+        if(new Set(trio.map(term)).size!==3)continue;
+        const pairRisk=cuePenalty(trio[0],trio[1])+cuePenalty(trio[0],trio[2])+cuePenalty(trio[1],trio[2]);
+        const verified=trio.reduce((n,r)=>n+Number(qcSource(r.learn).verification?.sourceVerified===true&&qcSource(r.test).verification?.sourceVerified===true),0);
+        for(const perm of permutes){
+          let crossRisk=0;
+          ['A','B','C'].forEach((g,index)=>prior.forEach(priorRow=>{
+            if(g!==priorRow.group)crossRisk+=cuePenalty(trio[perm[index]],priorRow.item);
+          }));
+          const score=(pairRisk+crossRisk)*100-verified;
+          if(score<bestScore){best=[{trio,perm}];bestScore=score}
+          else if(score===bestScore)best.push({trio,perm});
+        }
+      }
+      if(!best.length)return false;
+      const chosen=qcShuffle(best)[0];
+      ['A','B','C'].forEach((g,index)=>{
+        const pair=chosen.trio[chosen.perm[index]],q=qcSource(pair.learn),t=qcSource(pair.test);
+        const record={learn:q.id,test:t.id,family:q.family,goal:q.goal,cat:q.cat,level:t.level};
+        rows[g].push(record);usedFamilies.add(q.family);usedGoals.add(qcGoalKey(q.goal));
+      });
+    }
+    // 既存の30組の中でもグループを交換し、相互ヒントをさらに減らす。
+    // 同じ組内の交換なので分野・難度の均等性と問題IDの一意性は保たれる。
+    const permutes=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+    for(let pass=0;pass<3;pass++){
+      let improved=false;
+      for(const index of qcShuffle(Array.from({length:QC_SIZE},(_,i)=>i))){
+        const trio=[rows.A[index],rows.B[index],rows.C[index]];
+        const others=Object.entries(rows).flatMap(([g,items])=>items.filter((_,i)=>i!==index).map(item=>({g,item})));
+        let bestPerm=permutes[0],bestRisk=Infinity;
+        for(const perm of permutes){
+          let risk=0;
+          ['A','B','C'].forEach((g,i)=>others.forEach(other=>{
+            if(g!==other.g)risk+=cuePenalty(trio[perm[i]],other.item);
+          }));
+          if(risk<bestRisk){bestPerm=perm;bestRisk=risk}
+        }
+        const next=bestPerm.map(i=>trio[i]);
+        if(next.some((item,i)=>item!==trio[i]))improved=true;
+        ['A','B','C'].forEach((g,i)=>rows[g][index]=next[i]);
+      }
+      if(!improved)break;
+    }
+    // 直接的な答えのヒントを、グループをまたいで含む場合は再抽選する。
+    // やみくもに学習開始させず、条件を満たす割当だけを固定保存する。
+    const tagged=Object.entries(rows).flatMap(([g,items])=>items.map(item=>({g,item})));
+    let hintCount=0;
+    for(let i=0;i<tagged.length;i++)for(let j=i+1;j<tagged.length;j++){
+      const a=tagged[i],b=tagged[j];if(a.g===b.g)continue;
+      const qa=qcSource(a.item.learn),qb=qcSource(b.item.learn);
+      if(qa.goal.length>=4&&[qb.summary,qb.tip,qcSource(b.item.test).stem].some(x=>String(x).includes(qa.goal)))hintCount++;
+      if(qb.goal.length>=4&&[qa.summary,qa.tip,qcSource(a.item.test).stem].some(x=>String(x).includes(qb.goal)))hintCount++;
+    }
+    if(hintCount>0)continue;
+    // 全90項目が異なる知識で、同じ分野・難易度の割当であることを保存前に確認する。
+    const all=Object.values(rows).flat();
+    if(all.length!==90||new Set(all.map(r=>r.family)).size!==90
+      ||!['A','B','C'].every(g=>rows[g].length===QC_SIZE))return false;
+    for(const item of all){state.snapshots[item.learn]=qcSnapshot(qcSource(item.learn));
+      state.snapshots[item.test]=qcSnapshot(qcSource(item.test))}
+    state.assignments=rows;
+    state.pretest.excluded=excludedFamilies.size;
+    state.pretest.completedAt=new Date().toISOString();
+    if(!qcSave()){state.assignments=null;state.pretest.completedAt=null;return false}
+    return true;
+    } // allocationAttempt
+    notify('相互にヒントとなる問題を除外した90項目の割当が確定できませんでした。再度「割当を確定する」を押してください。');
+    return false;
+  }
+  function qcOpen(){qcLoad();qcGroup='A';ui.screen='qc';render();window.scrollTo(0,0)}
+  function qcBeginPretest(){const p=qcLoad().pretest;if(p.completedAt)return;
+    p.startedAt ||=new Date().toISOString();qcSave();ui.screen='qcpretest';render();window.scrollTo(0,0)}
+  function qcAnswerPretest(answer){
+    const state=qcLoad(),p=state.pretest;
+    if(p.completedAt)return;
+    const id=p.ids.find(id=>!Object.hasOwn(p.answers,id));if(!id)return;
+    const q=state.snapshots[id];
+    if(answer!==null&&(!Number.isInteger(answer)||answer<0||answer>=q.choices.length))return;
+    p.answers[id]=answer;
+    qcSave();
+    if(Object.keys(p.answers).length===p.ids.length){
+      if(qcAssignAfterPretest()){ui.screen='qc'}else{notify('固定割当を作れませんでした。元の回答は保存されています。');ui.screen='qcpretest'}
+    }
+    render();window.scrollTo(0,0);
+  }
   function qcSessionKey(group,date){return `${group}:${date}`}
   function qcGetSession(group,date,create=false){
-    const state=qcLoad(), key=qcSessionKey(group,date);
-    if(create&&!state.sessions[key]){
-      const plan=qcPeriod(date);
-      if(!plan||!plan.groups.includes(group))return null;
-      state.sessions[key]={group,scheduledDate:date,kind:plan.kind,
-        startedAt:null,completedAt:null,feedbackKey:null,entries:{}};
+    const state=qcLoad(),key=qcSessionKey(group,date);
+    if(!state.assignments)return null;
+    if(create&&!state.sessions[key]){const p=qcPeriod(date);
+      if(!p||!p.groups.includes(group))return null;
+      state.sessions[key]={group,scheduledDate:date,kind:p.kind,startedAt:null,completedAt:null,feedbackKey:null,entries:{}};
       qcSave();
     }
     return state.sessions[key]||null;
   }
   function qcSteps(group,date){
-    const period=qcPeriod(date);
-    if(!period||!period.groups.includes(group))return [];
-    const rounds=period.kind==='learn'&&group==='B'?3:1, steps=[];
-    for(let r=1;r<=rounds;r++)QC_ASSIGNMENTS[group].forEach((item,i)=>steps.push({
-      item,round:r,ordinal:i+1,key:`${r}-${i+1}`,
-      questionId:period.kind==='test'?item.test:item.learn
-    }));
+    const p=qcPeriod(date),assign=qcLoad().assignments;
+    if(!assign||!p||!p.groups.includes(group))return [];
+    const rounds=p.kind==='learn'&&group==='B'?3:1,steps=[];
+    for(let r=1;r<=rounds;r++)assign[group].forEach((item,i)=>steps.push({item,round:r,ordinal:i+1,
+      key:`${r}-${i+1}`,questionId:p.kind==='test'?item.test:item.learn}));
     return steps;
   }
   function qcStats(group,date){
-    const steps=qcSteps(group,date),s=qcGetSession(group,date),entries=s?.entries||{};
-    const complete=steps.length>0&&steps.every(t=>Object.hasOwn(entries,t.key))&&!s?.feedbackKey;
-    const answered=steps.filter(t=>entries[t.key]).length;
-    const correct=steps.reduce((n,t)=>n+Number(entries[t.key]?.correct===true),0);
-    return {steps,session:s,answered,correct,complete,rate:answered?Math.round(correct/answered*100):0};
+    const steps=qcSteps(group,date),session=qcGetSession(group,date),entries=session?.entries||{};
+    const answered=steps.filter(step=>entries[step.key]).length;
+    const correct=steps.reduce((n,step)=>n+Number(entries[step.key]?.correct===true),0);
+    const complete=steps.length>0&&answered===steps.length&&!session?.feedbackKey;
+    return {steps,session,answered,correct,complete,rate:answered?Math.round(correct/answered*100):0};
   }
-  function qcOpen(){qcLoad();qcGroup='A';ui.screen='qc';render();window.scrollTo(0,0)}
-  function qcSelectGroup(group){if(!QC_GROUPS[group])return;qcGroup=group;ui.screen='qc';render()}
-  function qcSelectDate(date){if(!qcSteps(qcGroup,date).length)return;qcDate=date;ui.screen='qcday';render();window.scrollTo(0,0)}
+  function qcSelectGroup(group){if(!QC_GROUPS[group]||!qcLoad().assignments)return;qcGroup=group;ui.screen='qc';render()}
+  function qcSelectDate(date){if(!qcLoad().assignments||!qcSteps(qcGroup,date).length)return;qcDate=date;ui.screen='qcday';render();window.scrollTo(0,0)}
   function qcOpenRun(){
     const stat=qcStats(qcGroup,qcDate);
     if(stat.complete){ui.screen='qcfinish';render();return}
     const session=qcGetSession(qcGroup,qcDate,true);
+    if(!session)return;
     const index=session.feedbackKey?stat.steps.findIndex(t=>t.key===session.feedbackKey)
       :stat.steps.findIndex(t=>!session.entries[t.key]);
     qcStepIndex=Math.max(0,index);ui.screen='qcrun';render();window.scrollTo(0,0);
   }
   function qcSaveAnswer(choice){
     const {steps}=qcStats(qcGroup,qcDate),step=steps[qcStepIndex],period=qcPeriod(qcDate);
-    if(!step)return;
+    if(!step||!period)return;
     const session=qcGetSession(qcGroup,qcDate,true);
-    if(session.completedAt||session.entries[step.key])return;
+    if(!session||session.completedAt||session.entries[step.key])return;
     const q=qcLoad().snapshots[step.questionId];
     if(period.kind==='learn'&&qcGroup==='A'){
       if(choice!=='read')return;
@@ -304,14 +439,14 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
     session.entries[step.key]={group:qcGroup,scheduledDate:qcDate,actualAt:new Date().toISOString(),
       mode:period.kind,round:step.round,item:step.ordinal,questionId:q.id,questionVersion:q.v,
       answer:choice,correct:choice===q.answer,done:true};
-    if(period.kind==='learn'&&qcGroup!=='A'){
-      session.feedbackKey=step.key;
-      qcSave();render();return;
+    if(period.kind==='learn'){
+      session.feedbackKey=step.key;qcSave();render();return;
     }
     qcSave();qcAdvance();
   }
   function qcAdvance(){
     const s=qcGetSession(qcGroup,qcDate,true),steps=qcSteps(qcGroup,qcDate);
+    if(!s)return;
     s.feedbackKey=null;
     const next=steps.findIndex(t=>!s.entries[t.key]);
     if(next<0){s.completedAt ||=new Date().toISOString();ui.screen='qcfinish'}
@@ -319,73 +454,98 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
     qcSave();render();window.scrollTo(0,0);
   }
   function qcPanelTop(eyebrow,title,subtitle,toHome=false){return `<div class="page-heading"><div><div class="eyebrow">${X(eyebrow)}</div><h1>${X(title)}</h1><p>${X(subtitle)}</p></div>${button(toHome?'qc-home':'qc-back',toHome?'ホームへ':'実験一覧へ','btn btn-outline btn-sm')}</div>`}
+  function qcPretestIntro(){
+    const p=qcLoad().pretest,done=Object.keys(p.answers).length;
+    return `${qcPanelTop('QC EXPERIMENT','QC会実験・事前テスト','既に知っている知識の影響を減らすため、学習開始前に行います',true)}
+      <section class="panel qc-panel"><h2>事前テスト（30問）</h2>
+      <p>事前テスト中は正解・解説を表示しません。事前テストに出た知識は、正誤にかかわらず本学習の候補から除外し、A・B・C各30項目を固定します。</p>
+      <p class="small-note">問題は一問ずつ表示されます。分からない場合は「分からない」を選べます。${done?`前回の続き（${done}/30問）から再開できます。`:'グループ割当は事前テストが終わるまで確定しません。'}</p>
+      ${button('qc-pretest-start',done?'事前テストを再開する':'事前テストを開始する','btn btn-primary')}
+      </section>`;
+  }
+  function qcPretestPage(){
+    const state=qcLoad(),p=state.pretest;
+    const idx=p.ids.findIndex(id=>!Object.hasOwn(p.answers,id));
+    if(idx<0)return `${qcPanelTop('QC EXPERIMENT','事前テストの確定中','回答は保存済みです',true)}<section class="panel qc-panel">${button('qc-pretest-finalize','割当を確定する','btn btn-primary')}</section>`;
+    const q=state.snapshots[p.ids[idx]];
+    return `${qcPanelTop('QC EXPERIMENT','事前テスト',`${idx+1}/30問（回答後の正誤・解説表示なし）`)}
+      <section class="panel qc-panel"><div class="qc-progress-head"><span>${idx+1}/30問</span><span>既に回答：${idx}問</span></div>${fill((idx/30)*100)}
+      ${questionStem(q)}<div class="options" role="group" aria-label="事前テストの選択肢">${q.choices.map((value,i)=>
+        `<button type="button" class="qc-option" data-action="qc-pretest-answer" data-i="${i}"><span class="qc-option-letter">${String.fromCharCode(65+i)}</span><span>${X(value)}</span></button>`).join('')}</div>
+      <p class="small-note">事前テストの答え合わせは行いません。</p>${button('qc-pretest-skip','分からない（次へ）','btn btn-outline btn-sm')}</section>`;
+  }
   function qcMainPage(){
+    const state=qcLoad();if(!state.assignments)return qcPretestIntro();
     const g=QC_GROUPS[qcGroup],plan=qcPlan(qcGroup);
-    return `${qcPanelTop('QC EXPERIMENT','QC会実験','2026年 / 各グループ15項目 / 実施日は自由に選択できます',true)}
+    return `${qcPanelTop('QC EXPERIMENT','QC会実験','2026年 / A・B・C各30項目 / 12/12に14日後の記憶テスト',true)}
       <section class="panel qc-panel"><div class="qc-tabs" role="group" aria-label="実験グループ">${Object.keys(QC_GROUPS).map(k=>
         `<button type="button" class="qc-tab ${qcGroup===k?'selected':''}" data-action="qc-group" data-group="${k}" aria-pressed="${qcGroup===k}">${k}</button>`).join('')}</div>
         <h2>${qcGroup}：${X(g.name)}</h2><p class="small-note">${X(g.description)}</p>
-        <p class="small-note">学習日は1項目約2分（${qcGroup==='B'?'11/25は3周・合計90分':'15項目で約30分'}）。記憶テスト中は正誤を表示しません。</p>
+        <p class="small-note">学習時間目安：${qcGroup==='B'?'11/28に30項目×3周、合計180分':'1日30項目×2分で60分（合計180分）'}。全グループで各テーマ合計6分。記憶テストは12/12の1回です。</p>
         <div class="qc-day-list">${plan.map(p=>{
-          const s=qcStats(qcGroup,p.date);const badge=s.complete?'完了':s.answered?'途中':'未実施';
+          const s=qcStats(qcGroup,p.date),badge=s.complete?'完了':s.answered?'途中':'未実施';
           const dayName=new Intl.DateTimeFormat('ja-JP',{weekday:'short',timeZone:'Asia/Tokyo'}).format(new Date(p.date+'T12:00:00+09:00'));
           return `<button class="qc-day" type="button" data-action="qc-day" data-date="${p.date}">
           <span class="qc-status-dot ${s.complete?'complete':''}" aria-hidden="true"></span>
           <span class="qc-day-main"><strong>${qcDateLabel(p.date)}（${dayName}）　${X(p.label)}</strong>
-          <small>${s.steps.length}項目分${qcGroup==='B'&&p.kind==='learn'?'（15項目×3周）':''} ・ ${badge}${s.answered&&!s.complete?` ${s.answered}/${s.steps.length}`:''}</small></span>
+          <small>${s.steps.length}回${qcGroup==='B'&&p.kind==='learn'?'（30項目×3周）':''} ・ ${badge}${s.answered&&!s.complete?` ${s.answered}/${s.steps.length}`:''}</small></span>
           <span class="qc-status-text">${badge}</span><span class="qc-chevron" aria-hidden="true">›</span></button>`
         }).join('')}</div>
         <div class="qc-foot-actions">${button('qc-results','実験結果をまとめて見る','btn btn-outline')}</div>
-      </section><p class="small-note qc-note">実験用データは通常の学習履歴とは別に、このブラウザへ自動保存します。別端末には自動同期されません。</p>`;
+      </section><p class="small-note qc-note">割当と実験記録はブラウザに固定保存します。11/28の最終学習後から12/12の記憶テストまでは、対象90項目を追加学習・復習しない前提です。</p>`;
   }
   function qcDayPage(){
-    const p=qcPeriod(qcDate),st=qcStats(qcGroup,qcDate),group=qcGroup;
+    const p=qcPeriod(qcDate),st=qcStats(qcGroup,qcDate),group=qcGroup,items=qcLoad().assignments[group];
+    const hideGoals=p.kind==='test'||st.complete;
     return `${qcPanelTop('QC EXPERIMENT',`${group}：${p.label}`,`${qcDateLabel(qcDate)} / ${QC_GROUPS[group].name} / 進捗 ${st.answered}/${st.steps.length}`)}
-      <section class="panel qc-panel"><h2>本日の15項目</h2>
-      <p class="small-note">${p.kind==='test'?'記憶テスト：問題に回答します。採点結果は全問完了後に表示します。':group==='A'?'解説を読んだら「読了・次へ」を押してください。':group==='B'?'各項目を3周します。回答直後に正解と解説を表示します。':'問題に回答し、正解・解説を確認します。'}</p>
-      <div class="qc-item-list">${QC_ASSIGNMENTS[group].map((item,i)=>{
+      <section class="panel qc-panel"><h2>${p.kind==='test'?'30問の記憶テスト':'本日の30項目'}</h2>
+      <p class="small-note">${p.kind==='test'?'全問回答するまで採点結果・解説を表示しません。':group==='A'?'解説を読んだら「読了・次へ」を押してください。':group==='B'?'30項目を3周します。回答後に正解と解説を確認します。':'30項目に回答し、正解・解説を確認します。'}</p>
+      ${hideGoals?'':`<div class="qc-item-list">${items.map((item,i)=>{
         const done=Array.from({length:group==='B'&&p.kind==='learn'?3:1},(_,r)=>st.session?.entries[`${r+1}-${i+1}`]).filter(Boolean).length;
-        const total=group==='B'&&p.kind==='learn'?3:1;return `<div class="qc-item"><span class="qc-item-n">${String(i+1).padStart(2,'0')}</span><div><strong>${X(qcLoad().snapshots[item.learn].goal)}</strong><small>${X(qcLoad().snapshots[item.learn].category)}</small></div><span class="qc-item-count">${done}/${total}</span></div>`;
-      }).join('')}</div>
-      ${st.complete?`<div class="qc-finished-note">本日の実験は終了しました</div><p class="small-note">実施完了日時：${X(qcWhen(st.session?.completedAt))}</p>${p.kind==='test'?`<p><strong>正答：${st.correct}/15問（${st.rate}%）</strong></p>`:''}`
-        :button('qc-start',st.answered?'続きから実施する':'本日の実験を始める','btn btn-primary')}
+        const total=group==='B'&&p.kind==='learn'?3:1;
+        return `<div class="qc-item"><span class="qc-item-n">${String(i+1).padStart(2,'0')}</span><div><strong>${X(item.goal)}</strong><small>${X(qcLoad().snapshots[item.learn].category)}</small></div><span class="qc-item-count">${done}/${total}</span></div>`;
+      }).join('')}</div>`}
+      ${st.complete?`<div class="qc-finished-note">本日の実験は終了しました</div><p class="small-note">実施完了：${X(qcWhen(st.session?.completedAt))}</p>${p.kind==='test'?`<p class="qc-score">${st.correct}/30問（${st.rate}%）</p>`:''}`
+       :button('qc-start',st.answered?'続きから実施する':'本日の実験を始める','btn btn-primary')}
       </section>`;
   }
   function qcRunPage(){
     const p=qcPeriod(qcDate),st=qcStats(qcGroup,qcDate),step=st.steps[qcStepIndex];
     if(!step)return qcDayPage();
     const q=qcLoad().snapshots[step.questionId],rec=st.session?.entries[step.key],showFeedback=p.kind==='learn'&&qcGroup!=='A'&&st.session?.feedbackKey===step.key;
-    const title=`${qcGroup}：${p.label}`;
-    const question= p.kind==='learn'&&qcGroup==='A'
+    const question=p.kind==='learn'&&qcGroup==='A'
       ? `<div class="qc-read-heading">${X(q.goal)}</div><div class="qc-explain"><h3>学ぶ内容</h3><p>${X(q.summary)}</p><p>${X(q.tip)}</p></div>${button('qc-read','読了・次へ','btn btn-primary')}`
-      : `${questionStem(q)}<div class="options" role="group" aria-label="選択肢">${q.choices.map((text,i)=>{
+      : `${questionStem(q)}<div class="options" role="group" aria-label="選択肢">${q.choices.map((value,i)=>{
           const cls=showFeedback?(i===q.answer?' qc-correct':i===rec.answer?' qc-incorrect':''):'';
-          return `<button type="button" class="qc-option${cls}" data-action="qc-answer" data-i="${i}" ${showFeedback?'disabled':''}><span class="qc-option-letter">${String.fromCharCode(65+i)}</span><span>${X(text)}</span></button>`;
+          return `<button type="button" class="qc-option${cls}" data-action="qc-answer" data-i="${i}" ${showFeedback?'disabled':''}><span class="qc-option-letter">${String.fromCharCode(65+i)}</span><span>${X(value)}</span></button>`;
         }).join('')}</div>${showFeedback?`<div class="qc-explain"><strong>${rec.correct?'正解':'不正解'}。正解：${X(q.choices[q.answer])}</strong><p>${X(q.summary)}</p><p>${X(q.details[rec.answer]||q.tip)}</p><details><summary>他の選択肢の解説</summary>${q.details.map((d,i)=>`<p><strong>${String.fromCharCode(65+i)}：</strong>${X(d)}</p>`).join('')}</details></div>${button('qc-next','解説を確認して次へ','btn btn-primary')}`:''}`;
-    return `${qcPanelTop('QC EXPERIMENT',title,`${qcDateLabel(qcDate)} / ${p.kind==='learn'?'学習':'記憶テスト'}`)}
-      <section class="panel qc-panel"><div class="qc-progress-head"><span>${qcGroup==='B'&&p.kind==='learn'?`${step.round}周目 / `:''}${step.ordinal}/15項目</span><span>全${st.steps.length}回のうち${qcStepIndex+1}回目</span></div>${fill((qcStepIndex+1)/st.steps.length*100)}
-      ${p.kind==='test'?'<p class="small-note">記憶テストのため、全問終了まで正解・解説は表示しません。</p>':qcGroup==='A'?'<p class="small-note">問題は解かず、解説のみを確認してください（目安2分）。</p>':'<p class="small-note">回答後に正解と解説を確認してください（目安2分）。</p>'}
+    return `${qcPanelTop('QC EXPERIMENT',`${qcGroup}：${p.label}`,`${qcDateLabel(qcDate)} / ${p.kind==='learn'?'学習':'記憶テスト'}`)}
+      <section class="panel qc-panel"><div class="qc-progress-head"><span>${qcGroup==='B'&&p.kind==='learn'?`${step.round}周目 / `:''}${step.ordinal}/30項目</span><span>全${st.steps.length}回のうち${qcStepIndex+1}回目</span></div>${fill((qcStepIndex+1)/st.steps.length*100)}
+      ${p.kind==='test'?'<p class="small-note">記憶テストの採点・解説は、全30問終了まで表示しません。</p>':qcGroup==='A'?'<p class="small-note">問題は表示せず、解説だけ確認してください（目安2分）。</p>':'<p class="small-note">回答後、正解と解説を確認してください（目安2分）。</p>'}
       ${question}</section>`;
   }
   function qcFinishPage(){
-    const p=qcPeriod(qcDate),s=qcStats(qcGroup,qcDate);
+    const p=qcPeriod(qcDate),st=qcStats(qcGroup,qcDate);
     return `${qcPanelTop('QC EXPERIMENT','本日の実験は終了しました',`${qcGroup}：${p.label} / ${qcDateLabel(qcDate)}`)}
-      <section class="panel qc-panel"><h2>完了</h2><p>実施予定日：${qcDate} / 実施完了：${X(qcWhen(s.session?.completedAt))}</p>
-      <p>実施項目：${s.answered}/${s.steps.length}</p>${p.kind==='test'?`<p class="qc-score">${s.correct} / 15問（${s.rate}%）</p>`:qcGroup!=='A'?`<p class="small-note">学習時の正答：${s.correct}/${s.steps.length}（${s.rate}%）</p>`:'<p class="small-note">Aは解説の読了を記録し、学習時の正誤はありません。</p>'}
-      <p class="small-note">テストの正解・解説は実験の結果に影響しないよう表示しません。記憶テスト結果は実験結果画面で比較できます。</p>
+      <section class="panel qc-panel"><h2>完了</h2>
+      <p>実施予定日：${qcDate} / 実施完了：${X(qcWhen(st.session?.completedAt))}</p>
+      <p>実施：${st.answered}/${st.steps.length}項目（回）</p>
+      ${p.kind==='test'?`<p class="qc-score">${st.correct} / 30問（${st.rate}%）</p>`:qcGroup==='A'?'<p class="small-note">Aは解説の読了だけを記録しています。</p>':`<p class="small-note">学習時の正答：${st.correct}/${st.steps.length}（${st.rate}%）</p>`}
+      <p class="small-note">記憶テストで正解・解説を表示せず、他グループへのヒントを防ぎます。</p>
       ${button('qc-results','実験結果を見る','btn btn-primary')}</section>`;
   }
   function qcResultsPage(){
-    return `${qcPanelTop('QC EXPERIMENT','実験結果','1日後・7日後・14日後の正答率を比較します')}
-      <section class="panel qc-panel"><div class="qc-results-scroll"><table class="qc-results-table"><thead><tr><th>記憶テスト</th><th>A：解説のみ</th><th>B：集中3周</th><th>C：分散3回</th></tr></thead><tbody>
-      ${QC_DATES.filter(x=>x.kind==='test').map(p=>`<tr><th>${X(p.label)}<small>${qcDateLabel(p.date)}</small></th>${['A','B','C'].map(g=>{
-        const x=qcStats(g,p.date);return `<td>${x.complete?`<strong>${x.rate}%</strong><small>${x.correct}/15問</small><small>実施：${X(qcWhen(x.session?.completedAt))}</small>`:'<span class="qc-waiting">未実施</span>'}</td>`;
-      }).join('')}</tr>`).join('')}</tbody></table></div>
-      <h2>実施状況</h2>${Object.keys(QC_GROUPS).map(g=>{
-        const runs=qcPlan(g),completed=runs.filter(p=>qcStats(g,p.date).complete).length;
-        return `<div class="qc-summary-line"><strong>${g}：${X(QC_GROUPS[g].short)}</strong><span>${completed}/${runs.length}回完了</span></div>`
-      }).join('')}<p class="small-note">正答率＝その日の正解数÷15項目×100。未完了回の正答率は比較から除外します。テストで同じ事例問題を再使用するため、繰返しのテスト自体による記憶効果が生じ得ます。</p>
-      </section>`;
+    if(!qcLoad().assignments)return qcPretestIntro();
+    const date='2026-12-12';
+    return `${qcPanelTop('QC EXPERIMENT','実験結果','11/28の最終学習から14日後、12/12の記憶定着率を比較します')}
+      <section class="panel qc-panel"><div class="qc-results-scroll"><table class="qc-results-table"><thead><tr><th>記憶テスト</th><th>A：解説のみ</th><th>B：集中3周</th><th>C：分散3回</th></tr></thead><tbody><tr>
+      <th>14日後<small>12/12</small></th>${['A','B','C'].map(g=>{
+        const x=qcStats(g,date);
+        return `<td>${x.complete?`<strong>${x.rate}%</strong><small>${x.correct}/30問</small><small>実施：${X(qcWhen(x.session?.completedAt))}</small>`:'<span class="qc-waiting">未実施</span>'}</td>`;
+      }).join('')}</tr></tbody></table></div><h2>学習日・テスト日の実施状況</h2>
+      ${Object.keys(QC_GROUPS).map(g=>{const p=qcPlan(g),done=p.filter(d=>qcStats(g,d.date).complete).length;
+        return `<div class="qc-summary-line"><strong>${g}：${X(QC_GROUPS[g].short)}</strong><span>${done}/${p.length}回完了</span></div>`;
+      }).join('')}<p class="small-note">正答率＝正解数÷30×100。結果は全問終了後にだけ比較します。事前テストで回答した内容・通常学習の記録は集計に含めません。</p></section>`;
   }
 
   function updateNav() {
@@ -405,6 +565,7 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
     else if(ui.screen==='resume')APP.innerHTML=resumePage();
     else if(ui.screen==='mockresult')APP.innerHTML=mockResultPage();
     else if(ui.screen==='qc')APP.innerHTML=qcMainPage();
+    else if(ui.screen==='qcpretest')APP.innerHTML=qcPretestPage();
     else if(ui.screen==='qcday')APP.innerHTML=qcDayPage();
     else if(ui.screen==='qcrun')APP.innerHTML=qcRunPage();
     else if(ui.screen==='qcfinish')APP.innerHTML=qcFinishPage();
@@ -415,7 +576,7 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
     return `<section class="hero"><div><div class="hero-lead">BUILD YOUR SKILLS, ONE QUESTION AT A TIME</div><h1>解くたびに、<br>理解が積み上がる。</h1><p>再受験のための初見対応を強化。基礎の理解だけでなく、見慣れない用語・新しい事例から正解を判断する力も鍛えます。</p></div><div class="hero-actions">${button('quickstart','▶ さっそく問題を解く')}${button('review','↺ 間違いを復習する','btn btn-white')}</div></section>
       <section class="metrics" aria-label="学習の統計"><div class="metric"><div class="metric-name">収録問題数</div><div class="metric-value">${s.total}<small>問</small></div><div class="metric-bottom">科目A ${countWhere(q=>q.exam==='A')} ／ 科目B ${b.length}（うち2027案 ${s.preview}）</div></div><div class="metric"><div class="metric-name">回答済みの問題</div><div class="metric-value">${s.answered}<small>問</small></div><div class="metric-bottom">収録問題の ${Math.round(s.answered/s.total*100)}%</div></div><div class="metric"><div class="metric-name">演習の正答率（参考）</div><div class="metric-value">${s.attempts?s.rate+'%':'--'}</div><div class="metric-bottom">累計回答 ${s.attempts} 回</div></div><div class="metric"><div class="metric-name">間違えたことのある問題</div><div class="metric-value">${s.wrong}<small>問</small></div><div class="metric-bottom">うち復習目安 ${s.due} 問</div></div></section>
       <section class="action-cards"><button class="action-card" data-action="quickstart"><span class="action-icon">📖</span><h3>問題を解く</h3><p>基礎から自動出題。選択直後に正誤と短い解説を表示します。</p><span class="arrow">学習を始める ›</span></button><button class="action-card" data-action="review"><span class="action-icon">↺</span><h3>復習する</h3><p>誤答や回答済み問題を確認。連続正解数に応じた復習時期も表示します。</p><span class="arrow">弱点を確認する ›</span></button><button class="action-card" data-action="mock"><span class="action-icon">⏱</span><h3>模試形式で練習</h3><p>科目Aは23分野に分散した60問、科目Bは20問。初見を優先し、正誤は参考採点です。</p><span class="arrow">模試メニューへ ›</span></button></section>
-      <section class="qc-home-entry"><div><h2>QC会実験</h2><p>A：解説のみ／B：集中学習／C：間隔を空ける学習。2026年11/18～12/9の実験記録。</p></div>${button('qc-open','QC会実験を開く','btn btn-primary')}</section>
+      <section class="qc-home-entry"><div><h2>QC会実験</h2><p>A：解説のみ／B：集中学習／C：分散学習。事前テスト後に各30項目を固定、12/12に記憶テスト。</p></div>${button('qc-open','QC会実験を開く','btn btn-primary')}</section>
       <section class="retake-panel"><div class="retake-intro"><div class="eyebrow">RETAKE TRAINING</div><h2>「見たことのない問題」に強くなる</h2><p>暗記だけでなく、未知の題材でも条件を読み解く練習をします。2027年度向けの項目は正式確定前の案として分離しています。</p></div><div class="retake-actions"><button class="retake-action" data-action="challenge"><strong>初見・応用の科目Aに挑戦</strong><span>現行範囲の事例・条件判断を20問。用語の定義だけを問う問題は除外。</span></button><button class="retake-action" data-action="deepB"><strong>科目B 複雑な擬似言語を解く</strong><span>配列・再帰・探索などの実戦的な長文問題。6つの選択肢から判断。</span></button><button class="retake-action" data-action="preview"><strong>2027年度向け先取り学習</strong><span>新シラバス案のAI・セキュリティ・データ活用などを20問。正式出題は未確定。</span></button></div></section>
       <div class="two-col"><section class="panel"><h2>分野別の学習状況 <span class="pill gray">回答済みの割合</span></h2>${group}<div class="coverage-row"><strong>科目B</strong>${fill(bn/b.length*100)}<span class="small-note">${bn} / ${b.length} 問</span></div>${button('settings','分野を選んで学習する','btn btn-outline btn-sm')}</section><section class="panel"><h2>今日の学習ガイド</h2><p>最初は基礎問題から。間違えても問題ありません。解説を読んで、次に進みましょう。</p><div class="mini-table"><div><span>未回答の問題</span><strong>${s.total-s.answered}問</strong></div><div><span>復習目安</span><strong>${s.due}問</strong></div><div><span>設問別の根拠照合済み</span><strong>${s.verified}問</strong></div></div><div class="break-line"></div>${button('export','学習履歴を保存','btn btn-outline btn-sm')} ${button('import','履歴を読み込む','btn btn-outline btn-sm')}</section></div>
       <div class="notice home-disc"><strong>教材品質について（重要）</strong><br>この教材は現行シラバスVer.9.2を参考にした問題と、2027年度シラバス案を参考にした問題を区別した<strong>機能実装済み・設問別検証継続版</strong>です。シラバスで出題範囲は確認しましたが、全設問の正答・誤答選択肢を個別の一次資料と照合する工程は未完了です。表示される正誤や解説は暫定的なものです。合格に必要な全項目の網羅や模試の合否判定は保証しません。詳しくは同梱の品質確認資料をご覧ください。</div>`;
@@ -600,6 +761,10 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
   function reset(){if(!confirm('学習履歴（回答・誤答・模試利用履歴）をすべて削除しますか？ 取り消せません。'))return;db=blank();save();ui.screen='home';render();notify('学習履歴を初期化しました。')}
   APP.addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(!el)return;const action=el.dataset.action, idx=Number(el.dataset.i);
     if(action==='qc-open')qcOpen();
+    else if(action==='qc-pretest-start')qcBeginPretest();
+    else if(action==='qc-pretest-answer')qcAnswerPretest(idx);
+    else if(action==='qc-pretest-skip')qcAnswerPretest(null);
+    else if(action==='qc-pretest-finalize'){if(qcAssignAfterPretest())ui.screen='qc';render();}
     else if(action==='qc-group')qcSelectGroup(el.dataset.group);
     else if(action==='qc-day')qcSelectDate(el.dataset.date);
     else if(action==='qc-start')qcOpenRun();

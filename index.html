@@ -62,6 +62,18 @@
 /* QC会実験の追加差分だけ。既存の画面デザイン・挙動には影響させない。 */
 .qc-pretest-note{margin:12px 0 16px;color:#667a92;font-size:13px}
 
+
+/* QC会実験：保存済みの学習回答から推移を可視化。保存形式は変更しない。 */
+.qc-trend-section{margin:24px 0;border-top:1px solid var(--line);padding-top:24px}
+.qc-trend-section h2{font-size:18px;margin:0 0 8px}
+.qc-trend-help{font-size:12px;line-height:1.8;color:var(--muted);margin:7px 0 15px}
+.qc-trend-legend{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12px;font-weight:700;margin:10px 0}
+.qc-trend-key{display:inline-block;width:15px;height:4px;border-radius:5px;margin-right:6px;vertical-align:middle}
+.qc-trend-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);background:#fff;border-radius:12px}
+.qc-trend-scroll svg{display:block;width:100%;min-width:560px;height:auto}
+.qc-trend-table th,.qc-trend-table td{min-width:98px}
+.qc-trend-table td{font-variant-numeric:tabular-nums}
+
 </style>
 
 
@@ -534,6 +546,55 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
       <p class="small-note">記憶テストで正解・解説を表示せず、他グループへのヒントを防ぎます。</p>
       ${button('qc-results','実験結果を見る','btn btn-primary')}</section>`;
   }
+  // 保存済みの回答ごとの正誤を、同じ学習回ごとに30項目で再集計する。
+  // 既存の保存データは読み取りのみ。進捗・割当・セッションを変更しない。
+  function qcRoundScore(group,date,round=1){
+    const stats=qcStats(group,date);
+    const steps=stats.steps.filter(step=>step.round===round);
+    if(!steps.length)return null;
+    const entries=stats.session?.entries||{};
+    if(steps.some(step=>typeof entries[step.key]?.correct!=='boolean'))return null;
+    const correct=steps.reduce((n,step)=>n+Number(entries[step.key].correct===true),0);
+    return {correct,total:steps.length,rate:Math.round(correct/steps.length*100)};
+  }
+  function qcTrendChart(){
+    const data={
+      B:[1,2,3].map(round=>qcRoundScore('B','2026-11-28',round)).concat(qcRoundScore('B','2026-12-12')),
+      C:['2026-11-21','2026-11-23','2026-11-28'].map(d=>qcRoundScore('C',d)).concat(qcRoundScore('C','2026-12-12'))
+    };
+    const x=[92,240,388,550];
+    const y=rate=>248-rate*1.95;
+    const colors={B:'#b75f19',C:'#225cc4'};
+    const series=(group)=>{
+      const values=data[group],color=colors[group];
+      let output='';
+      for(let i=1;i<values.length;i++){
+        if(values[i-1]&&values[i])output+=`<line x1="${x[i-1]}" y1="${y(values[i-1].rate)}" x2="${x[i]}" y2="${y(values[i].rate)}" stroke="${color}" stroke-width="3.2" stroke-linecap="round" ${i===3?'stroke-dasharray="7 6"':''}/>`;
+      }
+      values.forEach((value,i)=>{
+        if(!value)return;
+        const cy=y(value.rate),dy=cy<75?19:-13;
+        output+=`<circle cx="${x[i]}" cy="${cy}" r="6.7" fill="#fff" stroke="${color}" stroke-width="3"><title>${group} ${i+1}回目：${value.correct}/${value.total}（${value.rate}%）</title></circle>`;
+        output+=`<text x="${x[i]}" y="${cy+dy}" text-anchor="middle" font-size="15" font-weight="750" fill="${color}">${value.rate}%</text>`;
+      });
+      return output;
+    };
+    const grid=[0,25,50,75,100].map(n=>`<line x1="72" x2="573" y1="${y(n)}" y2="${y(n)}" stroke="#e4eaf3"/><text x="61" y="${y(n)+5}" text-anchor="end" font-size="12" fill="#7b8aa2">${n}%</text>`).join('');
+    const ticks=['1回目','2回目','3回目','14日後テスト'].map((label,i)=>`<text x="${x[i]}" y="276" text-anchor="middle" font-size="13" fill="#526781">${label}</text>`).join('');
+    const cell=value=>value?`<strong>${value.rate}%</strong><small>${value.correct}/${value.total}問</small>`:'<span class="qc-waiting">記録なし</span>';
+    return `<section class="qc-trend-section" aria-label="学習時から最終テストまでの正答率推移">
+      <h2>学習中から最終テストまでの正答率推移</h2>
+      <p class="qc-trend-help">Bは11/28に3周、Cは11/21・11/23・11/28に各1回学習しました。各回30項目の正答率を、保存された回答記録から集計しています。</p>
+      <div class="qc-trend-legend"><span><i class="qc-trend-key" style="background:${colors.B}"></i>B：集中3周</span><span><i class="qc-trend-key" style="background:${colors.C}"></i>C：分散3回</span></div>
+      <div class="qc-trend-scroll"><svg viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="BとCそれぞれの学習1回目から14日後テストまでの正答率折れ線グラフ">
+      ${grid}${series('B')}${series('C')}${ticks}</svg></div>
+      <div class="qc-results-scroll"><table class="qc-results-table qc-trend-table"><thead><tr><th>グループ</th><th>学習1回目</th><th>学習2回目</th><th>学習3回目</th><th>12/12 テスト</th></tr></thead><tbody>
+      ${['B','C'].map(g=>`<tr><th>${g}：${X(QC_GROUPS[g].short)}</th>${data[g].map(v=>`<td>${cell(v)}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <p class="qc-trend-help">Aは学習中に問題を解かず解説のみを読んだため、推移の対象外です。最終テストのA・B・C比較は上の表で確認できます。</p>
+      <p class="qc-trend-help">学習中は回答後に解説を確認し、最終テストでは別の問題で回答しています。学習中と最終テストは測定条件が異なる点に注意してください。</p>
+      </section>`;
+  }
   function qcResultsPage(){
     if(!qcLoad().assignments)return qcPretestIntro();
     const date='2026-12-12';
@@ -542,7 +603,7 @@ window.FE_META={"qualification":"基本情報技術者試験","syllabus":"9.2","
       <th>14日後<small>12/12</small></th>${['A','B','C'].map(g=>{
         const x=qcStats(g,date);
         return `<td>${x.complete?`<strong>${x.rate}%</strong><small>${x.correct}/30問</small><small>実施：${X(qcWhen(x.session?.completedAt))}</small>`:'<span class="qc-waiting">未実施</span>'}</td>`;
-      }).join('')}</tr></tbody></table></div><h2>学習日・テスト日の実施状況</h2>
+      }).join('')}</tr></tbody></table></div>${qcTrendChart()}<h2>学習日・テスト日の実施状況</h2>
       ${Object.keys(QC_GROUPS).map(g=>{const p=qcPlan(g),done=p.filter(d=>qcStats(g,d.date).complete).length;
         return `<div class="qc-summary-line"><strong>${g}：${X(QC_GROUPS[g].short)}</strong><span>${done}/${p.length}回完了</span></div>`;
       }).join('')}<p class="small-note">正答率＝正解数÷30×100。結果は全問終了後にだけ比較します。事前テストで回答した内容・通常学習の記録は集計に含めません。</p></section>`;
